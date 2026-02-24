@@ -1,5 +1,6 @@
 package com.manasbhardwaj.jobflow.user.entity;
 
+import com.manasbhardwaj.jobflow.common.enums.Role;
 import jakarta.persistence.*;
 import java.time.Instant;
 
@@ -17,17 +18,22 @@ public class User {
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 
-    @Column(nullable = false)
-    private String role;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 50)
+    private Role role;
 
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;
+
+    @Version
+    @Column(nullable = false)
+    private Long version;
 
     protected User() {
         // JPA only
     }
 
-    public User(String email, String passwordHash, String role) {
+    public User(String email, String passwordHash, Role role) {
         this.email = email;
         this.passwordHash = passwordHash;
         this.role = role;
@@ -46,7 +52,7 @@ public class User {
         return passwordHash;
     }
 
-    public String getRole() {
+    public Role getRole() {
         return role;
     }
 

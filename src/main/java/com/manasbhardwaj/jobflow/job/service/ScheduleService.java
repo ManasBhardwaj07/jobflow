@@ -6,7 +6,10 @@ import com.manasbhardwaj.jobflow.job.entity.Job;
 import com.manasbhardwaj.jobflow.job.entity.Schedule;
 import com.manasbhardwaj.jobflow.job.repository.JobRepository;
 import com.manasbhardwaj.jobflow.job.repository.ScheduleRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.lang.NonNull;
+import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +39,7 @@ public class ScheduleService {
 
         Schedule schedule;
         if (request.getCronExpression() != null && !request.getCronExpression().isBlank()) {
+            validateCron(request.getCronExpression());
             schedule = Schedule.cron(
                     job,
                     request.getCronExpression(),
@@ -56,8 +60,20 @@ public class ScheduleService {
     }
 
     /**
-     * List all schedules for a job.
+     * List all schedules for a job (paginated).
      */
+    @Transactional(readOnly = true)
+    public Page<Schedule> getSchedulesForJob(@NonNull Long jobId, Pageable pageable) {
+        if (!jobRepository.existsById(jobId)) {
+            throw new ResourceNotFoundException("Job not found: " + jobId);
+        }
+        return scheduleRepository.findByJobId(jobId, pageable);
+    }
+
+    /**
+     * List all schedules for a job (non-paginated, kept for internal use).
+     */
+    @Transactional(readOnly = true)
     public List<Schedule> getSchedulesForJob(@NonNull Long jobId) {
         // Verify job exists
         if (!jobRepository.existsById(jobId)) {
@@ -75,6 +91,7 @@ public class ScheduleService {
                 .orElseThrow(() -> new ResourceNotFoundException("Schedule not found: " + scheduleId));
 
         if (request.getCronExpression() != null) {
+            validateCron(request.getCronExpression());
             schedule.setCronExpression(request.getCronExpression());
             schedule.setRunAt(null);  // clear one-time if switching to cron
         }
@@ -98,5 +115,17 @@ public class ScheduleService {
                 .orElseThrow(() -> new ResourceNotFoundException("Schedule not found: " + scheduleId));
         schedule.setActive(false);
         scheduleRepository.save(schedule);
+    }
+
+    /**
+     * Validate a cron expression using Spring's built-in parser.
+     * Rejects invalid expressions before they reach the database.
+     */
+    private void validateCron(String expression) {
+        try {
+            CronExpression.parse(expression);
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Invalid cron expression: " + expression);
+        }
     }
 }

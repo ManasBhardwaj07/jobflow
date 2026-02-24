@@ -11,7 +11,11 @@ import com.manasbhardwaj.jobflow.job.repository.RetryPolicyRepository;
 import com.manasbhardwaj.jobflow.job.repository.ScheduleRepository;
 import com.manasbhardwaj.jobflow.user.entity.User;
 import com.manasbhardwaj.jobflow.user.repository.UserRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.lang.NonNull;
+import org.springframework.scheduling.support.CronExpression;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,6 +67,7 @@ public class JobService {
             var schedReq = request.getSchedule();
             Schedule schedule;
             if (schedReq.getCronExpression() != null && !schedReq.getCronExpression().isBlank()) {
+                validateCron(schedReq.getCronExpression());
                 schedule = Schedule.cron(job, schedReq.getCronExpression(),
                         schedReq.getTimezone() != null ? schedReq.getTimezone() : "UTC");
             } else if (schedReq.getRunAt() != null && !schedReq.getRunAt().isBlank()) {
@@ -92,8 +97,20 @@ public class JobService {
     }
 
     /**
-     * Get all jobs. ADMIN sees all, USER sees only their own.
+     * Get all jobs (paginated). ADMIN sees all, USER sees only their own.
      */
+    @Transactional(readOnly = true)
+    public Page<Job> getJobs(@NonNull Long userId, @NonNull String role, Pageable pageable) {
+        if ("ADMIN".equals(role)) {
+            return jobRepository.findAll(pageable);
+        }
+        return jobRepository.findByCreatedById(userId, pageable);
+    }
+
+    /**
+     * Get all jobs (non-paginated, kept for internal use).
+     */
+    @Transactional(readOnly = true)
     public List<Job> getJobs(@NonNull Long userId, @NonNull String role) {
         if ("ADMIN".equals(role)) {
             return jobRepository.findAll();
@@ -102,19 +119,45 @@ public class JobService {
     }
 
     /**
-     * Get a single job by ID.
+     * Get a single job by ID with ownership verification.
+     * ADMIN can access any job; USER can only access their own.
      */
-    public Job getJob(@NonNull Long jobId) {
+    @Transactional(readOnly = true)
+    public Job getJob(@NonNull Long jobId, @NonNull Long userId, @NonNull String role) {
+        Job job = jobRepository.findById(jobId)
+                .orElseThrow(() -> new ResourceNotFoundException("Job not found: " + jobId));
+        enforceOwnership(job, userId, role);
+        return job;
+    }
+
+    /**
+     * Get a single job by ID (internal use — no ownership check).
+     */
+    @Transactional(readOnly = true)
+    public Job getJobInternal(@NonNull Long jobId) {
         return jobRepository.findById(jobId)
                 .orElseThrow(() -> new ResourceNotFoundException("Job not found: " + jobId));
     }
 
     /**
-     * Update a job definition.
+     * Verify the caller owns the job or is ADMIN.
+     */
+    private void enforceOwnership(Job job, Long userId, String role) {
+        if ("ADMIN".equals(role)) {
+            return;
+        }
+        if (job.getCreatedBy() == null || !job.getCreatedBy().getId().equals(userId)) {
+            throw new AccessDeniedException("You do not have access to this job");
+        }
+    }
+
+    /**
+     * Update a job definition with ownership check.
      */
     @Transactional
-    public Job updateJob(@NonNull Long jobId, @NonNull UpdateJobRequest request) {
-        Job job = getJob(jobId);
+    public Job updateJob(@NonNull Long jobId, @NonNull UpdateJobRequest request,
+                         @NonNull Long userId, @NonNull String role) {
+        Job job = getJob(jobId, userId, role);
 
         if (request.getName() != null) {
             job.setName(request.getName());
@@ -133,12 +176,23 @@ public class JobService {
     }
 
     /**
-     * Soft-disable a job (set enabled = false).
+     * Soft-disable a job with ownership check.
      */
     @Transactional
-    public void disableJob(@NonNull Long jobId) {
-        Job job = getJob(jobId);
+    public void disableJob(@NonNull Long jobId, @NonNull Long userId, @NonNull String role) {
+        Job job = getJob(jobId, userId, role);
         job.setEnabled(false);
         jobRepository.save(job);
+    }
+
+    /**
+     * Validate a cron expression using Spring's built-in parser.
+     */
+    private void validateCron(String expression) {
+        try {
+            CronExpression.parse(expression);
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Invalid cron expression: " + expression);
+        }
     }
 }

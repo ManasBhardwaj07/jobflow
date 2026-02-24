@@ -1,6 +1,7 @@
 package com.manasbhardwaj.jobflow.job.entity;
 
 import com.manasbhardwaj.jobflow.common.enums.JobStatus;
+import com.manasbhardwaj.jobflow.job.statemachine.JobStateMachine;
 import jakarta.persistence.*;
 import java.time.Instant;
 
@@ -38,6 +39,10 @@ public class JobRun {
 
     @Column(name = "finished_at")
     private Instant finishedAt;
+
+    @Version
+    @Column(nullable = false)
+    private Long version;
 
     protected JobRun() {
         // JPA only
@@ -96,7 +101,18 @@ public class JobRun {
 
     // --- State mutators (used by executor/retry engine) ---
 
-    public void setStatus(JobStatus status) {
+    /**
+     * Validate and perform a state transition through the state machine.
+     * This is the ONLY public way to change status.
+     */
+    public void transitionTo(JobStateMachine stateMachine, JobStatus target) {
+        this.status = stateMachine.transition(this.status, target);
+    }
+
+    /**
+     * Package-private — only for JPA hydration and internal factory methods.
+     */
+    void setStatus(JobStatus status) {
         this.status = status;
     }
 

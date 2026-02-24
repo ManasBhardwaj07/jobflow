@@ -7,6 +7,8 @@ import com.manasbhardwaj.jobflow.job.entity.JobRun;
 import com.manasbhardwaj.jobflow.job.repository.JobRepository;
 import com.manasbhardwaj.jobflow.job.repository.JobRunRepository;
 import com.manasbhardwaj.jobflow.job.statemachine.JobStateMachine;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,9 +54,8 @@ public class JobRunService {
         JobRun run = JobRun.create(job, null, idempotencyKey);
         run = jobRunRepository.save(run);
 
-        // Transition PENDING → SCHEDULED
-        JobStatus newStatus = stateMachine.transition(run.getStatus(), JobStatus.SCHEDULED);
-        run.setStatus(newStatus);
+        // Transition PENDING → SCHEDULED (enforced by state machine)
+        run.transitionTo(stateMachine, JobStatus.SCHEDULED);
         run = jobRunRepository.save(run);
 
         logService.info(run, "Job manually triggered. Status: SCHEDULED");
@@ -63,8 +64,20 @@ public class JobRunService {
     }
 
     /**
-     * Get all runs for a job.
+     * Get all runs for a job (paginated).
      */
+    @Transactional(readOnly = true)
+    public Page<JobRun> getRunsForJob(@NonNull Long jobId, Pageable pageable) {
+        if (!jobRepository.existsById(jobId)) {
+            throw new ResourceNotFoundException("Job not found: " + jobId);
+        }
+        return jobRunRepository.findByJobId(jobId, pageable);
+    }
+
+    /**
+     * Get all runs for a job (non-paginated, kept for internal use).
+     */
+    @Transactional(readOnly = true)
     public List<JobRun> getRunsForJob(@NonNull Long jobId) {
         if (!jobRepository.existsById(jobId)) {
             throw new ResourceNotFoundException("Job not found: " + jobId);
@@ -75,6 +88,7 @@ public class JobRunService {
     /**
      * Get a single run by ID.
      */
+    @Transactional(readOnly = true)
     public JobRun getRun(@NonNull Long runId) {
         return jobRunRepository.findById(runId)
                 .orElseThrow(() -> new ResourceNotFoundException("Job run not found: " + runId));

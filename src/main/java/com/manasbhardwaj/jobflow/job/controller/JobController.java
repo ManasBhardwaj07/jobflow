@@ -6,12 +6,13 @@ import com.manasbhardwaj.jobflow.job.dto.UpdateJobRequest;
 import com.manasbhardwaj.jobflow.job.entity.Job;
 import com.manasbhardwaj.jobflow.job.service.JobService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/jobs")
@@ -22,6 +23,13 @@ public class JobController {
 
     public JobController(JobService jobService) {
         this.jobService = jobService;
+    }
+
+    private String extractRole(Authentication auth) {
+        return auth.getAuthorities().stream()
+                .findFirst()
+                .map(a -> a.getAuthority().replace("ROLE_", ""))
+                .orElse("USER");
     }
 
     /**
@@ -38,46 +46,51 @@ public class JobController {
     }
 
     /**
-     * List jobs. ADMIN sees all, USER sees only their own.
+     * List jobs (paginated). ADMIN sees all, USER sees only their own.
+     * Supports ?page=0&size=20&sort=createdAt,desc
      */
     @GetMapping
-    public List<JobResponse> listJobs(Authentication auth) {
+    public Page<JobResponse> listJobs(@PageableDefault(size = 20) Pageable pageable,
+                                       Authentication auth) {
         Long userId = Long.parseLong(auth.getName());
-        String role = auth.getAuthorities().stream()
-                .findFirst()
-                .map(a -> a.getAuthority().replace("ROLE_", ""))
-                .orElse("USER");
+        String role = extractRole(auth);
 
-        return jobService.getJobs(userId, role).stream()
-                .map(JobResponse::from)
-                .toList();
+        return jobService.getJobs(userId, role, pageable)
+                .map(JobResponse::from);
     }
 
     /**
-     * Get a single job by ID.
+     * Get a single job by ID. Ownership enforced.
      */
     @GetMapping("/{id}")
-    public JobResponse getJob(@PathVariable Long id) {
-        return JobResponse.from(jobService.getJob(id));
+    public JobResponse getJob(@PathVariable Long id, Authentication auth) {
+        Long userId = Long.parseLong(auth.getName());
+        String role = extractRole(auth);
+        return JobResponse.from(jobService.getJob(id, userId, role));
     }
 
     /**
-     * Update a job definition. ADMIN only.
+     * Update a job definition. ADMIN only. Ownership enforced.
      */
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public JobResponse updateJob(@PathVariable Long id,
-                                  @Valid @RequestBody UpdateJobRequest request) {
-        return JobResponse.from(jobService.updateJob(id, request));
+                                  @Valid @RequestBody UpdateJobRequest request,
+                                  Authentication auth) {
+        Long userId = Long.parseLong(auth.getName());
+        String role = extractRole(auth);
+        return JobResponse.from(jobService.updateJob(id, request, userId, role));
     }
 
     /**
-     * Soft-disable a job. ADMIN only.
+     * Soft-disable a job. ADMIN only. Ownership enforced.
      */
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('ADMIN')")
-    public void disableJob(@PathVariable Long id) {
-        jobService.disableJob(id);
+    public void disableJob(@PathVariable Long id, Authentication auth) {
+        Long userId = Long.parseLong(auth.getName());
+        String role = extractRole(auth);
+        jobService.disableJob(id, userId, role);
     }
 }

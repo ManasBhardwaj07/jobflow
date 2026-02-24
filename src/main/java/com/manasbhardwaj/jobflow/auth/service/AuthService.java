@@ -1,6 +1,7 @@
 package com.manasbhardwaj.jobflow.auth.service;
 
 import com.manasbhardwaj.jobflow.auth.model.AuthUser;
+import com.manasbhardwaj.jobflow.common.exception.AuthenticationFailedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -20,7 +21,7 @@ public class AuthService {
         AuthUser authUser = userAuthService.loadByEmail(email);
 
         if (!passwordEncoder.matches(rawPassword, authUser.getPasswordHash())) {
-            throw new IllegalArgumentException("Invalid credentials");
+            throw new AuthenticationFailedException("Invalid credentials");
         }
 
         return authUser;

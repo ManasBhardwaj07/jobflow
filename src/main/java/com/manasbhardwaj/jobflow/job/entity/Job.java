@@ -31,6 +31,10 @@ public class Job {
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;
 
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
     protected Job() {
         // JPA only
     }

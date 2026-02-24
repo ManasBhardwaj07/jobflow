@@ -5,11 +5,12 @@ import com.manasbhardwaj.jobflow.job.dto.ScheduleResponse;
 import com.manasbhardwaj.jobflow.job.entity.Schedule;
 import com.manasbhardwaj.jobflow.job.service.ScheduleService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api")
@@ -35,13 +36,14 @@ public class ScheduleController {
     }
 
     /**
-     * List schedules for a job.
+     * List schedules for a job (paginated).
+     * Supports ?page=0&size=20
      */
     @GetMapping("/jobs/{jobId}/schedules")
-    public List<ScheduleResponse> listSchedules(@PathVariable Long jobId) {
-        return scheduleService.getSchedulesForJob(jobId).stream()
-                .map(ScheduleResponse::from)
-                .toList();
+    public Page<ScheduleResponse> listSchedules(@PathVariable Long jobId,
+                                                 @PageableDefault(size = 20) Pageable pageable) {
+        return scheduleService.getSchedulesForJob(jobId, pageable)
+                .map(ScheduleResponse::from);
     }
 
     /**

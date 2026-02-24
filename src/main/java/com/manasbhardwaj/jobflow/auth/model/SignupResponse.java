@@ -1,12 +1,14 @@
 package com.manasbhardwaj.jobflow.auth.model;
 
+import com.manasbhardwaj.jobflow.common.enums.Role;
+
 public class SignupResponse {
 
     private final Long id;
     private final String email;
-    private final String role;
+    private final Role role;
 
-    public SignupResponse(Long id, String email, String role) {
+    public SignupResponse(Long id, String email, Role role) {
         this.id = id;
         this.email = email;
         this.role = role;
@@ -20,7 +22,7 @@ public class SignupResponse {
         return email;
     }
 
-    public String getRole() {
+    public Role getRole() {
         return role;
     }
 }

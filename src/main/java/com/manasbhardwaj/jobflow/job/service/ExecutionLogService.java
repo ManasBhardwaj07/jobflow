@@ -4,6 +4,8 @@ import com.manasbhardwaj.jobflow.common.enums.LogLevel;
 import com.manasbhardwaj.jobflow.job.entity.ExecutionLog;
 import com.manasbhardwaj.jobflow.job.entity.JobRun;
 import com.manasbhardwaj.jobflow.job.repository.ExecutionLogRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,7 +42,16 @@ public class ExecutionLogService {
         log(jobRun, LogLevel.ERROR, message);
     }
 
+    @Transactional(readOnly = true)
     public List<ExecutionLog> getLogsForRun(Long jobRunId) {
         return executionLogRepository.findByJobRunIdOrderByCreatedAtAsc(jobRunId);
+    }
+
+    /**
+     * Get execution logs for a run (paginated).
+     */
+    @Transactional(readOnly = true)
+    public Page<ExecutionLog> getLogsForRun(Long jobRunId, Pageable pageable) {
+        return executionLogRepository.findByJobRunId(jobRunId, pageable);
     }
 }

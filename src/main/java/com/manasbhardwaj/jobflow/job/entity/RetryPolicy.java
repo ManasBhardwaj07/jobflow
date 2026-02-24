@@ -26,6 +26,10 @@ public class RetryPolicy {
     @Column(name = "max_delay_ms", nullable = false)
     private long maxDelayMs = 60000;
 
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
     protected RetryPolicy() {
         // JPA only
     }

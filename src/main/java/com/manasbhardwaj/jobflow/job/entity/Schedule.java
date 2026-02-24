@@ -30,6 +30,10 @@ public class Schedule {
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;
 
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
     protected Schedule() {
         // JPA only
     }
